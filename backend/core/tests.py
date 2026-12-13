@@ -79,3 +79,18 @@ def test_database_from_url_parses_render_postgres_uri():
     assert parsed['HOST'] == 'dpg-12345.oregon-postgres.render.com'
     assert parsed['PORT'] == '5432'
     assert parsed['OPTIONS']['sslmode'] == 'require'
+
+    # Handle bracketed domain hostnames and unencoded '@' in passwords (Python 3.14 urlparse safety)
+    bracketed = _database_from_url(
+        'postgresql://postgres:Mpattar@2003@[db.awliykjdumqicadxkdvi.supabase.co]:5432/postgres'
+    )
+    assert bracketed['USER'] == 'postgres'
+    assert bracketed['PASSWORD'] == 'Mpattar@2003'
+    assert bracketed['HOST'] == 'db.awliykjdumqicadxkdvi.supabase.co'
+    assert bracketed['PORT'] == '5432'
+    assert bracketed['NAME'] == 'postgres'
+    assert bracketed['OPTIONS']['sslmode'] == 'require'
+
+    ipv6 = _database_from_url('postgresql://pg:pw@[::1]:5432/localdb')
+    assert ipv6['HOST'] == '::1'
+    assert ipv6['PORT'] == '5432'

@@ -29,19 +29,59 @@ def _split_csv(value: str) -> list[str]:
 
 
 def _database_from_url(database_url: str) -> dict:
-    parsed = urlparse(database_url)
-    query_params = parse_qs(parsed.query)
+    raw = database_url.strip()
+    if '://' not in raw:
+        raise ValueError('DATABASE_URL must include a scheme such as postgresql://')
+
+    _, remainder = raw.split('://', 1)
+    if '#' in remainder:
+        remainder, _ = remainder.split('#', 1)
+    if '?' in remainder:
+        authority_and_path, query_str = remainder.split('?', 1)
+    else:
+        authority_and_path, query_str = remainder, ''
+
+    if '/' in authority_and_path:
+        netloc, db_path = authority_and_path.split('/', 1)
+    else:
+        netloc, db_path = authority_and_path, ''
+
+    if '@' in netloc:
+        userinfo, hostport = netloc.rsplit('@', 1)
+        if ':' in userinfo:
+            user_raw, pass_raw = userinfo.split(':', 1)
+        else:
+            user_raw, pass_raw = userinfo, ''
+    else:
+        user_raw, pass_raw = '', ''
+        hostport = netloc
+
+    host = hostport.strip()
+    port = '5432'
+    if host.startswith('['):
+        end_bracket = host.find(']')
+        if end_bracket != -1:
+            bracketed_host = host[1:end_bracket]
+            after_bracket = host[end_bracket + 1 :]
+            if after_bracket.startswith(':'):
+                port = after_bracket[1:] or '5432'
+            host = bracketed_host
+    elif ':' in host:
+        host, port = host.rsplit(':', 1)
+        port = port or '5432'
+
+    query_params = parse_qs(query_str)
     sslmode = os.getenv('DB_SSLMODE', '').strip() or (query_params.get('sslmode') or [''])[0]
-    host = parsed.hostname or 'localhost'
-    if not sslmode and host not in ('localhost', '127.0.0.1'):
+    if not sslmode and host not in ('localhost', '127.0.0.1', '::1'):
         sslmode = 'require'
+
     config = {
         'ENGINE': 'django.db.backends.postgresql',
-        'NAME': unquote(parsed.path.lstrip('/')),
-        'USER': unquote(parsed.username or ''),
-        'PASSWORD': unquote(parsed.password or ''),
-        'HOST': host,
-        'PORT': str(parsed.port or 5432),
+        'NAME': unquote(db_path),
+        'USER': unquote(user_raw),
+        'PASSWORD': unquote(pass_raw),
+        'HOST': host or 'localhost',
+        'PORT': str(port),
         'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60')),
     }
     if sslmode:
