@@ -54,6 +54,7 @@ export default function OrganizerEventsTab({ events, categories, onRefresh }) {
   const [eventForm, setEventForm] = useState(EMPTY_EVENT_FORM)
   const [posterFile, setPosterFile] = useState(null)
   const [posterPreviewUrl, setPosterPreviewUrl] = useState('')
+  const [promoVideoFile, setPromoVideoFile] = useState(null)
   const [pendingGallery, setPendingGallery] = useState([])
   const [pendingPhotoUrl, setPendingPhotoUrl] = useState('')
   const [pendingPhotoCaption, setPendingPhotoCaption] = useState('')
@@ -76,6 +77,7 @@ export default function OrganizerEventsTab({ events, categories, onRefresh }) {
   const [editPosterUrl, setEditPosterUrl] = useState('')
   const [editPosterFile, setEditPosterFile] = useState(null)
   const [editPromoVideoUrl, setEditPromoVideoUrl] = useState('')
+  const [editPromoVideoFile, setEditPromoVideoFile] = useState(null)
   const [editYoutubeVideoUrl, setEditYoutubeVideoUrl] = useState('')
   const [editError, setEditError] = useState('')
 
@@ -175,6 +177,9 @@ export default function OrganizerEventsTab({ events, categories, onRefresh }) {
         if (created?.id && posterFile && typeof organizerApi.uploadPoster === 'function') {
           await organizerApi.uploadPoster(created.id, posterFile)
         }
+        if (created?.id && promoVideoFile && typeof organizerApi.uploadPromoVideo === 'function') {
+          await organizerApi.uploadPromoVideo(created.id, promoVideoFile)
+        }
         if (
           created?.id &&
           pendingGallery.length > 0 &&
@@ -197,6 +202,7 @@ export default function OrganizerEventsTab({ events, categories, onRefresh }) {
       setEventForm(EMPTY_EVENT_FORM)
       setPosterFile(null)
       setPosterPreviewUrl('')
+      setPromoVideoFile(null)
       setPendingGallery([])
       setPendingPhotoUrl('')
       setPendingPhotoCaption('')
@@ -299,8 +305,12 @@ export default function OrganizerEventsTab({ events, categories, onRefresh }) {
       } else {
         await organizerApi.updateEvent(eventId, baseFields)
       }
+      if (editPromoVideoFile && typeof organizerApi.uploadPromoVideo === 'function') {
+        await organizerApi.uploadPromoVideo(eventId, editPromoVideoFile)
+      }
       setActivePanel(null)
       setEditPosterFile(null)
+      setEditPromoVideoFile(null)
       showToast({ title: 'Event updated', message: 'Changes saved.', variant: 'success' })
       await onRefresh()
     } catch (err) {
@@ -752,18 +762,29 @@ export default function OrganizerEventsTab({ events, categories, onRefresh }) {
                     className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300"
                   >
                     <Film size={13} strokeWidth={1.75} className="text-zinc-400" aria-hidden="true" />
-                    <span>Short Hover Video URL (.mp4)</span>
+                    <span>Short Hover Video URL (.mp4 or Upload File)</span>
                   </label>
-                  <input
-                    id="org-ev-promo-video"
-                    type="url"
-                    placeholder="https://cdn.example.com/teaser.mp4"
-                    value={eventForm.promo_video_url}
-                    onChange={(e) =>
-                      setEventForm((prev) => ({ ...prev, promo_video_url: e.target.value }))
-                    }
-                    className={DARK_INPUT_CLASS}
-                  />
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <input
+                      id="org-ev-promo-video"
+                      type="url"
+                      placeholder="https://cdn.example.com/teaser.mp4"
+                      value={eventForm.promo_video_url}
+                      onChange={(e) =>
+                        setEventForm((prev) => ({ ...prev, promo_video_url: e.target.value }))
+                      }
+                      className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-rose-500 focus:outline-none"
+                    />
+                    <label className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800">
+                      {promoVideoFile ? `Video: ${promoVideoFile.name}` : 'Upload Video'}
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm,video/quicktime"
+                        className="hidden"
+                        onChange={(e) => setPromoVideoFile(e.target.files?.[0] || null)}
+                      />
+                    </label>
+                  </div>
                 </div>
 
                 <div>
@@ -1388,6 +1409,15 @@ export default function OrganizerEventsTab({ events, categories, onRefresh }) {
                         accept="image/jpeg,image/png,image/webp"
                         className="hidden"
                         onChange={(e) => setEditPosterFile(e.target.files?.[0] || null)}
+                      />
+                    </label>
+                    <label className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800">
+                      {editPromoVideoFile ? `Video: ${editPromoVideoFile.name}` : 'Upload Video File'}
+                      <input
+                        type="file"
+                        accept="video/mp4,video/webm,video/quicktime"
+                        className="hidden"
+                        onChange={(e) => setEditPromoVideoFile(e.target.files?.[0] || null)}
                       />
                     </label>
                     <button

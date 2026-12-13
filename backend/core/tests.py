@@ -64,3 +64,18 @@ def test_newsletter_subscription_validates_and_is_idempotent():
     duplicate = client.post('/api/newsletter/subscribe/', {'email': 'fan@example.com'}, format='json')
     assert duplicate.status_code == status.HTTP_200_OK
     assert duplicate.json()['email'] == 'fan@example.com'
+
+
+def test_database_from_url_parses_render_postgres_uri():
+    from config.settings import _database_from_url
+
+    parsed = _database_from_url(
+        'postgresql://ticketbox_user:s3cr%40t@dpg-12345.oregon-postgres.render.com:5432/ticketbox_db'
+    )
+    assert parsed['ENGINE'] == 'django.db.backends.postgresql'
+    assert parsed['NAME'] == 'ticketbox_db'
+    assert parsed['USER'] == 'ticketbox_user'
+    assert parsed['PASSWORD'] == 's3cr@t'
+    assert parsed['HOST'] == 'dpg-12345.oregon-postgres.render.com'
+    assert parsed['PORT'] == '5432'
+    assert parsed['OPTIONS']['sslmode'] == 'require'

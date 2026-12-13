@@ -25,6 +25,15 @@ export const organizerApi = {
       })
       .then((res) => res.data)
   },
+  uploadPromoVideo: (eventId, file) => {
+    const formData = new FormData()
+    formData.append('promo_video', file)
+    return apiClient
+      .post(`/events/organizer/${eventId}/promo-video/`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((res) => res.data)
+  },
   addGalleryImage: (eventId, { file = null, imageUrl = '', caption = '', sortOrder = 0 }) => {
     if (file) {
       const formData = new FormData()

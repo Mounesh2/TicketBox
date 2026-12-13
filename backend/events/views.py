@@ -12,6 +12,11 @@ from rest_framework.views import APIView
 from accounts.permissions import IsAdmin, IsOrganizer, IsOrganizerOrAdmin
 from accounts.services import get_or_create_organizer_profile
 from bookings.models import PromoCode
+from core.cloudinary_utils import (
+    is_cloudinary_configured,
+    save_video_locally,
+    upload_file_to_cloudinary,
+)
 from events.models import (
     Event,
     EventCategory,
@@ -31,6 +36,7 @@ from events.serializers import (
     EventGalleryImageCreateSerializer,
     EventGalleryImageSerializer,
     EventPosterSerializer,
+    EventPromoVideoSerializer,
     EventRejectionSerializer,
     EventReportCreateSerializer,
     EventReportSerializer,
@@ -469,12 +475,63 @@ class OrganizerEventPosterView(APIView):
         serializer.is_valid(raise_exception=True)
         updated_fields = ['updated_at']
         if serializer.validated_data.get('banner_image') is not None:
-            event.banner_image = serializer.validated_data['banner_image']
-            updated_fields.append('banner_image')
-        if 'poster_url' in serializer.validated_data:
+            banner_file = serializer.validated_data['banner_image']
+            if is_cloudinary_configured():
+                try:
+                    cdn_url = upload_file_to_cloudinary(
+                        banner_file,
+                        folder='ticketbox/posters',
+                        resource_type='image',
+                    )
+                except Exception as exc:
+                    raise ValidationError({'detail': f'Cloudinary poster upload failed: {exc}'}) from exc
+                event.poster_url = cdn_url
+                event.banner_image = None
+                updated_fields.extend(['poster_url', 'banner_image'])
+            else:
+                event.banner_image = banner_file
+                updated_fields.append('banner_image')
+        if 'poster_url' in serializer.validated_data and not (
+            serializer.validated_data.get('banner_image') is not None and is_cloudinary_configured()
+        ):
             event.poster_url = serializer.validated_data['poster_url']
             updated_fields.append('poster_url')
-        event.save(update_fields=updated_fields)
+        event.save(update_fields=list(dict.fromkeys(updated_fields)))
+        return Response(OrganizerEventSerializer(event).data, status=status.HTTP_200_OK)
+
+
+class OrganizerEventPromoVideoView(APIView):
+    """Organizer-only endpoint to upload a short promo video (.mp4/.webm/.mov) or save a URL."""
+
+    permission_classes = [IsOrganizerOrAdmin, IsEventOwner]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def post(self, request, event_id: int):
+        event = get_object_or_404(Event.objects.select_related('organizer'), pk=event_id)
+        self.check_object_permissions(request, event)
+        serializer = EventPromoVideoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        video_file = serializer.validated_data.get('promo_video')
+        if video_file is not None:
+            if is_cloudinary_configured():
+                try:
+                    event.promo_video_url = upload_file_to_cloudinary(
+                        video_file,
+                        folder='ticketbox/videos',
+                        resource_type='video',
+                    )
+                except Exception as exc:
+                    raise ValidationError({'detail': f'Cloudinary video upload failed: {exc}'}) from exc
+            else:
+                local_path = save_video_locally(video_file)
+                event.promo_video_url = (
+                    local_path if local_path.startswith('http') else f'/{local_path.lstrip("/")}'
+                )
+        elif 'promo_video_url' in serializer.validated_data:
+            event.promo_video_url = serializer.validated_data['promo_video_url']
+
+        event.save(update_fields=['promo_video_url', 'updated_at'])
         return Response(OrganizerEventSerializer(event).data, status=status.HTTP_200_OK)
 
 
@@ -501,10 +558,22 @@ class OrganizerEventGalleryListCreateView(APIView):
         serializer = EventGalleryImageCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        image_file = data.get('image')
+        image_url = data.get('image_url')
+        if image_file is not None and is_cloudinary_configured():
+            try:
+                image_url = upload_file_to_cloudinary(
+                    image_file,
+                    folder='ticketbox/gallery',
+                    resource_type='image',
+                )
+            except Exception as exc:
+                raise ValidationError({'detail': f'Cloudinary gallery upload failed: {exc}'}) from exc
+            image_file = None
         photo = EventGalleryImage.objects.create(
             event=event,
-            image=data.get('image'),
-            image_url=data.get('image_url'),
+            image=image_file,
+            image_url=image_url,
             caption=(data.get('caption') or '').strip(),
             sort_order=data.get('sort_order', 0),
         )

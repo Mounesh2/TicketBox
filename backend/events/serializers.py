@@ -12,6 +12,7 @@ from rest_framework import serializers
 from accounts.models import OrganizerProfile
 from accounts.services import get_or_create_organizer_profile
 from bookings.models import PromoCode
+from core.cloudinary_utils import is_cloudinary_configured, upload_file_to_cloudinary
 from events.models import (
     Event,
     EventCategory,
@@ -25,6 +26,10 @@ from events.models import (
 ALLOWED_POSTER_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp'}
 ALLOWED_POSTER_CONTENT_TYPES = {'image/jpeg', 'image/png', 'image/webp'}
 MAX_POSTER_SIZE_BYTES = 5 * 1024 * 1024
+
+ALLOWED_VIDEO_EXTENSIONS = {'.mp4', '.webm', '.mov'}
+ALLOWED_VIDEO_CONTENT_TYPES = {'video/mp4', 'video/webm', 'video/quicktime'}
+MAX_VIDEO_SIZE_BYTES = 50 * 1024 * 1024
 
 ALLOWED_YOUTUBE_HOSTS = {
     'youtube.com',
@@ -53,6 +58,26 @@ def _validate_uploaded_image_file(file_obj):
     content_type = (getattr(file_obj, 'content_type', '') or '').lower()
     if content_type and content_type not in ALLOWED_POSTER_CONTENT_TYPES:
         raise serializers.ValidationError('Invalid image content type.')
+
+    return file_obj
+
+
+def _validate_uploaded_video_file(file_obj):
+    """Validate uploaded promo video file size, extension, and content type."""
+    if file_obj.size == 0:
+        raise serializers.ValidationError('Uploaded video file cannot be empty.')
+    if file_obj.size > MAX_VIDEO_SIZE_BYTES:
+        raise serializers.ValidationError('Uploaded video file exceeds the 50 MB limit.')
+
+    ext = Path(file_obj.name or '').suffix.lower()
+    if ext not in ALLOWED_VIDEO_EXTENSIONS:
+        raise serializers.ValidationError(
+            'Unsupported video format. Allowed types: MP4, WEBM, MOV.'
+        )
+
+    content_type = (getattr(file_obj, 'content_type', '') or '').lower()
+    if content_type and content_type not in ALLOWED_VIDEO_CONTENT_TYPES:
+        raise serializers.ValidationError('Invalid video content type.')
 
     return file_obj
 
@@ -628,6 +653,13 @@ class OrganizerEventSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        if validated_data.get('banner_image') and is_cloudinary_configured():
+            file_obj = validated_data.pop('banner_image')
+            validated_data['poster_url'] = upload_file_to_cloudinary(
+                file_obj,
+                folder='ticketbox/posters',
+                resource_type='image',
+            )
         if not validated_data.get('slug'):
             validated_data['slug'] = _generate_unique_slug(Event, validated_data['title'])
         validated_data['approval_status'] = Event.ApprovalStatus.PENDING
@@ -635,6 +667,14 @@ class OrganizerEventSerializer(serializers.ModelSerializer):
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
+        if validated_data.get('banner_image') and is_cloudinary_configured():
+            file_obj = validated_data.pop('banner_image')
+            validated_data['poster_url'] = upload_file_to_cloudinary(
+                file_obj,
+                folder='ticketbox/posters',
+                resource_type='image',
+            )
+            instance.banner_image = None
         if 'slug' in validated_data and not validated_data['slug']:
             validated_data['slug'] = _generate_unique_slug(
                 Event,
@@ -655,11 +695,6 @@ class EventPosterSerializer(serializers.Serializer):
             return None
         return _validate_uploaded_image_file(file_obj)
 
-    def validate_banner_image(self, file_obj):
-        if file_obj is None:
-            return None
-        return _validate_uploaded_image_file(file_obj)
-
     def validate_poster_url(self, value):
         if value is None:
             return None
@@ -670,6 +705,31 @@ class EventPosterSerializer(serializers.Serializer):
         if not attrs.get('banner_image') and not attrs.get('poster_url'):
             raise serializers.ValidationError(
                 {'detail': 'Provide an uploaded banner_image file or a poster_url.'}
+            )
+        return attrs
+
+
+class EventPromoVideoSerializer(serializers.Serializer):
+    """Validate uploaded short promo video file or fallback promo_video_url."""
+
+    promo_video = serializers.FileField(required=False, allow_null=True)
+    promo_video_url = serializers.URLField(required=False, allow_blank=True, allow_null=True)
+
+    def validate_promo_video(self, file_obj):
+        if file_obj is None:
+            return None
+        return _validate_uploaded_video_file(file_obj)
+
+    def validate_promo_video_url(self, value):
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    def validate(self, attrs):
+        if not attrs.get('promo_video') and not attrs.get('promo_video_url'):
+            raise serializers.ValidationError(
+                {'detail': 'Provide an uploaded promo_video file or a promo_video_url.'}
             )
         return attrs
 

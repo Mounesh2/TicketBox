@@ -24,6 +24,7 @@ from events.views import (
     OrganizerEventGalleryListCreateView,
     OrganizerEventListCreateView,
     OrganizerEventPosterView,
+    OrganizerEventPromoVideoView,
     OrganizerEventResubmitView,
     OrganizerTicketTypeCreateView,
     OrganizerTicketTypeDetailView,
@@ -53,6 +54,11 @@ urlpatterns = [
         'organizer/<int:event_id>/poster/',
         OrganizerEventPosterView.as_view(),
         name='organizer-event-poster',
+    ),
+    path(
+        'organizer/<int:event_id>/promo-video/',
+        OrganizerEventPromoVideoView.as_view(),
+        name='organizer-event-promo-video',
     ),
     path(
         'organizer/<int:event_id>/gallery/',
