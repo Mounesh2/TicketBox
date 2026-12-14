@@ -82,8 +82,14 @@ def _database_from_url(database_url: str) -> dict:
         'PASSWORD': unquote(pass_raw),
         'HOST': host or 'localhost',
         'PORT': str(port),
-        'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '60')),
+        'CONN_MAX_AGE': int(os.getenv('DB_CONN_MAX_AGE', '0')),
     }
+    if 'pooler.supabase.com' in host or os.getenv('DB_DISABLE_SERVER_SIDE_CURSORS', '').lower() in (
+        '1',
+        'true',
+        'yes',
+    ):
+        config['DISABLE_SERVER_SIDE_CURSORS'] = True
     if sslmode:
         config['OPTIONS'] = {'sslmode': sslmode}
     return config
