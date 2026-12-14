@@ -14,6 +14,7 @@ from accounts.admin_views import (
     AdminUserListCreateView,
 )
 from bookings.organizer_views import OrganizerSalesReportCsvExportView
+from core.views import api_root
 from events.views import (
     AdminEventListCreateView,
     OrganizerEventDetailView,
@@ -21,6 +22,7 @@ from events.views import (
 )
 
 urlpatterns = [
+    path('', api_root, name='site-root'),
     path('admin/', admin.site.urls),
     path('api/', include('core.urls')),
     path('api/admin/users/', AdminUserListCreateView.as_view(), name='api-admin-users'),
