@@ -232,6 +232,9 @@ export default function BookingHistoryPage() {
               message: `Booking ${confirmed.booking_reference} is confirmed!`,
               variant: 'success',
             })
+            if (issuedTickets.length > 0) {
+              await handleViewQr(issuedTickets[0], confirmed)
+            }
           } catch (verifyErr) {
             showToast({
               title: 'Verification failed',

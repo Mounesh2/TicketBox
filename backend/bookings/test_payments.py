@@ -512,3 +512,82 @@ def test_create_order_handles_razorpay_auth_failure_gracefully(payment_env, monk
     )
     assert resp.status_code == status.HTTP_400_BAD_REQUEST
     assert 'RAZORPAY_KEY_ID' in resp.json()['detail']
+
+
+@override_settings(**TEST_RZP_SETTINGS)
+@pytest.mark.django_db
+def test_zero_total_booking_auto_confirms_and_issues_tickets(payment_env):
+    from bookings.models import PromoCode
+
+    PromoCode.objects.create(
+        organizer=payment_env['event'].organizer,
+        event=payment_env['event'],
+        code='FREE100',
+        discount_type=PromoCode.DiscountType.PERCENT,
+        discount_value=100,
+    )
+    client = _auth_client(payment_env['buyer'].email)
+    resp = client.post(
+        '/api/bookings/',
+        {
+            'event_id': payment_env['event'].id,
+            'items': [{'ticket_type_id': payment_env['vip'].id, 'quantity': 1}],
+            'promo_code': 'FREE100',
+            'idempotency_key': 'free-100-instant-confirm',
+        },
+        format='json',
+    )
+    assert resp.status_code == status.HTTP_201_CREATED
+    data = resp.json()
+    assert data['total_amount_paise'] == 0
+    assert data['status'] == Booking.Status.CONFIRMED
+    assert data['confirmed_at'] is not None
+    assert data['expires_at'] is None
+    assert Ticket.objects.filter(booking_id=data['id']).count() == 1
+
+
+@override_settings(**TEST_RZP_SETTINGS)
+@pytest.mark.django_db
+def test_create_order_accepts_discounted_booking_total(payment_env, monkeypatch):
+    from bookings.models import PromoCode
+
+    captured_payloads = []
+
+    class FakeOrderApi:
+        def create(self, payload):
+            captured_payloads.append(payload)
+            return {'id': 'order_disc_001', 'amount': payload['amount'], 'currency': 'INR'}
+
+    class FakeClient:
+        order = FakeOrderApi()
+
+    monkeypatch.setattr('bookings.payment_services.razorpay.Client', lambda auth: FakeClient())
+
+    PromoCode.objects.create(
+        organizer=payment_env['event'].organizer,
+        event=payment_env['event'],
+        code='SAVE20',
+        discount_type=PromoCode.DiscountType.PERCENT,
+        discount_value=20,
+    )
+    client = _auth_client(payment_env['buyer'].email)
+    bk_resp = client.post(
+        '/api/bookings/',
+        {
+            'event_id': payment_env['event'].id,
+            'items': [{'ticket_type_id': payment_env['vip'].id, 'quantity': 1}],
+            'promo_code': 'SAVE20',
+            'idempotency_key': 'disc-20-razorpay-order',
+        },
+        format='json',
+    )
+    assert bk_resp.status_code == status.HTTP_201_CREATED
+    bk = bk_resp.json()
+    assert bk['status'] == Booking.Status.PENDING
+    assert bk['discount_paise'] == 50000
+    assert bk['total_amount_paise'] == 200000
+
+    order_resp = client.post('/api/payments/orders/', {'booking_id': bk['id']}, format='json')
+    assert order_resp.status_code == status.HTTP_201_CREATED
+    assert order_resp.json()['amount_paise'] == 200000
+    assert captured_payloads[0]['amount'] == 200000

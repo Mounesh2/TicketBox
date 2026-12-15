@@ -238,8 +238,15 @@ def create_razorpay_order(*, user, booking_id: int) -> dict:
     if booking.expires_at and booking.expires_at <= timezone.now():
         raise ValidationError({'booking_id': 'Booking reservation has expired.'})
 
-    trusted_total_paise = sum(
+    items_subtotal_paise = sum(
         item.unit_price_paise * item.quantity for item in booking.items.all()
+    )
+    trusted_total_paise = max(
+        0,
+        items_subtotal_paise
+        - booking.discount_paise
+        + booking.convenience_fee_paise
+        + booking.tax_paise,
     )
     if trusted_total_paise <= 0 or trusted_total_paise != booking.total_amount_paise:
         raise ValidationError({'booking_id': 'Booking payment amount is invalid for gateway checkout.'})

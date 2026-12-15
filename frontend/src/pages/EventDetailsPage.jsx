@@ -350,11 +350,19 @@ export default function EventDetailsPage() {
         },
         idempotencyKey,
       )
-      showToast({
-        title: 'Tickets reserved',
-        message: `Reservation ${booking.booking_reference} created (hold expires in 15 mins).`,
-        variant: 'success',
-      })
+      if (booking.status === 'CONFIRMED') {
+        showToast({
+          title: 'Booking confirmed!',
+          message: `Booking ${booking.booking_reference} confirmed. Your QR tickets are ready!`,
+          variant: 'success',
+        })
+      } else {
+        showToast({
+          title: 'Tickets reserved',
+          message: `Reservation ${booking.booking_reference} created (hold expires in 15 mins).`,
+          variant: 'success',
+        })
+      }
       if (stayInDrawer) {
         setDrawerReservation(booking)
       } else {
@@ -396,11 +404,19 @@ export default function EventDetailsPage() {
         },
         idempotencyKey,
       )
-      showToast({
-        title: 'Seats reserved for 10 minutes',
-        message: `Reservation ${booking.booking_reference} created. Complete payment before timer expires.`,
-        variant: 'success',
-      })
+      if (booking.status === 'CONFIRMED') {
+        showToast({
+          title: 'Seats confirmed!',
+          message: `Booking ${booking.booking_reference} confirmed. Your QR tickets are ready!`,
+          variant: 'success',
+        })
+      } else {
+        showToast({
+          title: 'Seats reserved for 10 minutes',
+          message: `Reservation ${booking.booking_reference} created. Complete payment before timer expires.`,
+          variant: 'success',
+        })
+      }
       if (stayInDrawer) {
         setDrawerReservation(booking)
       } else {

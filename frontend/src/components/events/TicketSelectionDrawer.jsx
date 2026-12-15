@@ -138,9 +138,12 @@ export default function TicketSelectionDrawer({
       (Array.isArray(event.seating_layout?.sections) && event.seating_layout.sections.length > 0),
   )
 
+  const isInstantConfirmed = reservedBooking?.status === 'CONFIRMED'
   const expiresAt =
-    reservedBooking?.expires_at ||
-    (reservedBooking ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null)
+    !isInstantConfirmed
+      ? reservedBooking?.expires_at ||
+        (reservedBooking ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null)
+      : null
 
   const baseSubtotalPaise = isSeatedEvent ? selectedSeatsTotalPaise : totalAmountPaise
   const hasSelection = isSeatedEvent ? selectedSeatIds.length > 0 : totalSelected > 0
@@ -179,7 +182,9 @@ export default function TicketSelectionDrawer({
               <Ticket size={14} strokeWidth={1.75} aria-hidden="true" />
               <span>
                 {reservedBooking
-                  ? 'Reservation Hold Active'
+                  ? isInstantConfirmed
+                    ? 'Tickets Issued'
+                    : 'Reservation Hold Active'
                   : isSeatedEvent
                     ? 'Select Your Seats'
                     : 'Select Tickets'}
@@ -208,7 +213,7 @@ export default function TicketSelectionDrawer({
               <div className="rounded-xl border border-emerald-800/60 bg-emerald-950/40 p-4">
                 <div className="flex items-center gap-2 text-sm font-bold text-emerald-300">
                   <CheckCircle2 size={18} strokeWidth={1.75} aria-hidden="true" />
-                  <span>Tickets Reserved!</span>
+                  <span>{isInstantConfirmed ? 'Booking Confirmed!' : 'Tickets Reserved!'}</span>
                 </div>
                 <p className="mt-1 text-xs text-zinc-300">
                   Booking Reference:{' '}
@@ -216,10 +221,12 @@ export default function TicketSelectionDrawer({
                     {reservedBooking.booking_reference}
                   </strong>
                 </p>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <Clock size={14} strokeWidth={1.75} className="text-zinc-400" aria-hidden="true" />
-                  <CountdownTimer expiresAt={expiresAt} dark />
-                </div>
+                {!isInstantConfirmed && expiresAt && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Clock size={14} strokeWidth={1.75} className="text-zinc-400" aria-hidden="true" />
+                    <CountdownTimer expiresAt={expiresAt} dark />
+                  </div>
+                )}
               </div>
 
               <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-900 p-4 text-sm">
@@ -278,7 +285,9 @@ export default function TicketSelectionDrawer({
               </div>
 
               <p className="text-xs leading-relaxed text-zinc-400">
-                Complete payment in My Bookings before your hold timer expires to issue instant QR &amp; PDF tickets.
+                {isInstantConfirmed
+                  ? 'No payment needed! Your electronic QR & PDF tickets are issued and ready in My Bookings.'
+                  : 'Complete payment in My Bookings before your hold timer expires to issue instant QR & PDF tickets.'}
               </p>
             </div>
           ) : isSeatedEvent ? (
@@ -406,7 +415,9 @@ export default function TicketSelectionDrawer({
                 onClick={onGoToBookings}
                 className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-rose-500"
               >
-                <span>Proceed to Checkout &amp; Pay</span>
+                <span>
+                  {isInstantConfirmed ? 'View My Tickets' : 'Proceed to Checkout & Pay'}
+                </span>
                 <ArrowRight size={16} strokeWidth={1.75} aria-hidden="true" />
               </button>
               <button

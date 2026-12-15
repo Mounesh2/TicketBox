@@ -11,6 +11,7 @@ from rest_framework.exceptions import ValidationError
 from bookings.models import Booking, BookingItem, BookingSeat, PromoCode
 from events.models import Event, Seat, TicketType
 from events.realtime import broadcast_seat_updates
+from tickets.services import issue_tickets_for_booking
 
 BOOKING_RESERVATION_MINUTES = getattr(settings, 'BOOKING_RESERVATION_MINUTES', 15)
 SEAT_BOOKING_RESERVATION_MINUTES = getattr(settings, 'SEAT_BOOKING_RESERVATION_MINUTES', 10)
@@ -412,11 +413,25 @@ def create_booking_reservation(
                     ]
                 )
                 for seat in locked_seats:
-                    seat.status = Seat.Status.RESERVED
+                    seat.status = Seat.Status.BOOKED if total_amount_paise == 0 else Seat.Status.RESERVED
                     seat.save(update_fields=['status', 'updated_at'])
 
-                reserved_snapshot = list(locked_seats)
-                transaction.on_commit(lambda: broadcast_seat_updates(event.id, reserved_snapshot))
+                seat_snapshot = list(locked_seats)
+                transaction.on_commit(lambda: broadcast_seat_updates(event.id, seat_snapshot))
+
+            # Free or 100%-promo-discounted bookings require no gateway payment:
+            # confirm immediately and issue electronic QR tickets right away.
+            if total_amount_paise == 0:
+                for tt, qty, _, _ in line_items:
+                    tt.reserved_quantity = max(0, tt.reserved_quantity - qty)
+                    tt.sold_quantity += qty
+                    tt.save(update_fields=['reserved_quantity', 'sold_quantity', 'updated_at'])
+
+                booking.status = Booking.Status.CONFIRMED
+                booking.confirmed_at = now
+                booking.expires_at = None
+                booking.save(update_fields=['status', 'confirmed_at', 'expires_at', 'updated_at'])
+                issue_tickets_for_booking(booking)
 
             booking = (
                 Booking.objects.select_related('event')
